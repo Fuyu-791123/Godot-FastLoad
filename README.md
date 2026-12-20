@@ -1,6 +1,6 @@
 # Godot FastLoad
 
-[简体中文](README.zh-CN.md) · [How the patches work](docs/architecture.md) · [Measurements and limitations](docs/results.md)
+[简体中文](README.zh-CN.md) · [How the patches work](docs/architecture.md) · [Measurements and limitations](docs/results.md) · [Optional OpenGL cache writer](docs/gl-cache.md)
 
 An experimental set of source patches for **Godot 4.7.2-stable**. The goal is to reduce the time spent reading and parsing GDScript on first use. The repository includes a dependency scanner, an optional tracing build, and reproducible benchmarks that generate their own projects. There is no runtime plug-in to install.
 
@@ -41,8 +41,16 @@ scons platform=windows target=template_release arch=x86_64 d3d12=no accesskit=no
 | `cache` | `fast-load.patch` | Isolate duplicate reads and parses |
 | `parser` | `parser-stack.patch` | Isolate parser stack and token changes |
 | `trace` | [trace.patch](patches/trace.patch) | Independent instrumentation on unmodified upstream |
+| `gles3` | [GLES3 cache writer](patches/gles3-cache.patch) | Standalone, opt-in OpenGL program cache writes |
+| `fast-gles3` | `fast` and `gles3` | Evaluate both changes in the same checkout |
 
 Use a clean checkout for each variant. The trace patch is independent. Keep a stock engine available for comparison and rollback. No prebuilt executables, export templates or signing material are distributed here.
+
+## Test OpenGL cache writes
+
+The optional GLES3 patch lets the Compatibility renderer queue program binaries for disk writes after drawing a frame. This can help when creating files blocks rendering. It leaves compilation, linking and GL calls on the render thread. The default `fast` patch set is unchanged.
+
+Apply `--variant gles3` or `--variant fast-gles3`, rebuild the engine and enable `rendering/shader_compiler/shader_cache/async_write_gles3` in a test project. It defaults to off. See [queue limits, cross-reading tests and trade-offs](docs/gl-cache.md) before enabling it.
 
 ## Try the benchmark
 

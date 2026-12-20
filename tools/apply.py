@@ -12,6 +12,8 @@ SETS = {
     "cache": ("fast-load.patch",),
     "parser": ("parser-stack.patch",),
     "trace": ("trace.patch",),
+    "gles3": ("gles3-cache.patch",),
+    "fast-gles3": ("fast-load.patch", "parser-stack.patch", "gles3-cache.patch"),
 }
 
 

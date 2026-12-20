@@ -1,0 +1,520 @@
+[
+  {
+    "run": 1,
+    "cold": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 850.82,
+      "draw_ms": [
+        11.963,
+        4.685,
+        11.723,
+        4.098
+      ],
+      "setup_draw_ms": [
+        12.801,
+        5.385,
+        12.384,
+        4.799
+      ]
+    },
+    "warm": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 789.71,
+      "draw_ms": [
+        4.431,
+        5.017,
+        4.416,
+        3.574
+      ],
+      "setup_draw_ms": [
+        5.653,
+        5.722,
+        5.137,
+        4.174
+      ]
+    }
+  },
+  {
+    "run": 1,
+    "cold": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 839.97,
+      "draw_ms": [
+        7.212,
+        9.269,
+        7.08,
+        9.273
+      ],
+      "setup_draw_ms": [
+        8.166,
+        9.95,
+        7.779,
+        9.934
+      ]
+    },
+    "warm": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 822.97,
+      "draw_ms": [
+        4.675,
+        3.617,
+        3.75,
+        3.705
+      ],
+      "setup_draw_ms": [
+        5.496,
+        4.227,
+        4.31,
+        4.299
+      ]
+    }
+  },
+  {
+    "run": 2,
+    "cold": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 796.0,
+      "draw_ms": [
+        7.026,
+        10.21,
+        6.774,
+        8.922
+      ],
+      "setup_draw_ms": [
+        7.946,
+        10.859,
+        7.575,
+        9.788
+      ]
+    },
+    "warm": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 813.22,
+      "draw_ms": [
+        5.154,
+        5.703,
+        6.349,
+        4.243
+      ],
+      "setup_draw_ms": [
+        6.08,
+        6.34,
+        6.999,
+        4.886
+      ]
+    }
+  },
+  {
+    "run": 2,
+    "cold": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 810.46,
+      "draw_ms": [
+        11.658,
+        3.985,
+        10.862,
+        3.895
+      ],
+      "setup_draw_ms": [
+        12.483,
+        4.701,
+        11.441,
+        4.626
+      ]
+    },
+    "warm": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 773.77,
+      "draw_ms": [
+        4.817,
+        3.73,
+        5.73,
+        3.476
+      ],
+      "setup_draw_ms": [
+        5.625,
+        4.544,
+        6.423,
+        4.062
+      ]
+    }
+  },
+  {
+    "run": 3,
+    "cold": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 855.86,
+      "draw_ms": [
+        10.906,
+        4.865,
+        11.506,
+        4.069
+      ],
+      "setup_draw_ms": [
+        11.703,
+        5.742,
+        12.201,
+        4.778
+      ]
+    },
+    "warm": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 776.16,
+      "draw_ms": [
+        4.158,
+        3.413,
+        3.526,
+        3.348
+      ],
+      "setup_draw_ms": [
+        4.966,
+        3.927,
+        4.076,
+        3.853
+      ]
+    }
+  },
+  {
+    "run": 3,
+    "cold": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 811.72,
+      "draw_ms": [
+        7.766,
+        8.11,
+        6.158,
+        9.139
+      ],
+      "setup_draw_ms": [
+        8.613,
+        8.819,
+        6.765,
+        9.776
+      ]
+    },
+    "warm": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 778.88,
+      "draw_ms": [
+        4.073,
+        3.417,
+        3.441,
+        3.312
+      ],
+      "setup_draw_ms": [
+        4.841,
+        3.931,
+        3.957,
+        3.82
+      ]
+    }
+  },
+  {
+    "run": 4,
+    "cold": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 812.67,
+      "draw_ms": [
+        8.978,
+        13.07,
+        6.845,
+        10.723
+      ],
+      "setup_draw_ms": [
+        9.94,
+        13.863,
+        7.552,
+        11.445
+      ]
+    },
+    "warm": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 832.92,
+      "draw_ms": [
+        4.518,
+        3.544,
+        3.802,
+        4.67
+      ],
+      "setup_draw_ms": [
+        5.698,
+        4.139,
+        4.35,
+        5.178
+      ]
+    }
+  },
+  {
+    "run": 4,
+    "cold": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 816.18,
+      "draw_ms": [
+        10.598,
+        4.192,
+        10.944,
+        4.159
+      ],
+      "setup_draw_ms": [
+        11.405,
+        4.917,
+        11.53,
+        4.886
+      ]
+    },
+    "warm": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 804.77,
+      "draw_ms": [
+        6.073,
+        5.706,
+        5.792,
+        5.035
+      ],
+      "setup_draw_ms": [
+        6.934,
+        6.446,
+        6.5,
+        5.884
+      ]
+    }
+  },
+  {
+    "run": 5,
+    "cold": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 823.7,
+      "draw_ms": [
+        11.512,
+        3.811,
+        10.18,
+        4.054
+      ],
+      "setup_draw_ms": [
+        12.325,
+        4.45,
+        10.76,
+        4.75
+      ]
+    },
+    "warm": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 771.83,
+      "draw_ms": [
+        4.874,
+        4.579,
+        4.971,
+        3.98
+      ],
+      "setup_draw_ms": [
+        5.782,
+        5.352,
+        5.835,
+        4.704
+      ]
+    }
+  },
+  {
+    "run": 5,
+    "cold": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 876.22,
+      "draw_ms": [
+        8.126,
+        10.28,
+        7.228,
+        11.935
+      ],
+      "setup_draw_ms": [
+        9.077,
+        11.593,
+        7.941,
+        12.596
+      ]
+    },
+    "warm": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 847.69,
+      "draw_ms": [
+        4.946,
+        4.61,
+        4.832,
+        5.952
+      ],
+      "setup_draw_ms": [
+        5.859,
+        5.248,
+        5.453,
+        6.534
+      ]
+    }
+  },
+  {
+    "run": 6,
+    "cold": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 810.19,
+      "draw_ms": [
+        7.507,
+        8.907,
+        7.433,
+        9.85
+      ],
+      "setup_draw_ms": [
+        8.392,
+        9.636,
+        8.116,
+        10.54
+      ]
+    },
+    "warm": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 842.4,
+      "draw_ms": [
+        6.941,
+        4.283,
+        3.92,
+        4.234
+      ],
+      "setup_draw_ms": [
+        7.876,
+        4.972,
+        4.495,
+        4.795
+      ]
+    }
+  },
+  {
+    "run": 6,
+    "cold": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 876.98,
+      "draw_ms": [
+        12.116,
+        3.95,
+        11.849,
+        4.073
+      ],
+      "setup_draw_ms": [
+        12.945,
+        4.616,
+        12.45,
+        4.783
+      ]
+    },
+    "warm": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 799.95,
+      "draw_ms": [
+        4.745,
+        4.596,
+        3.847,
+        3.68
+      ],
+      "setup_draw_ms": [
+        5.562,
+        5.19,
+        4.577,
+        4.27
+      ]
+    }
+  },
+  {
+    "run": 7,
+    "cold": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 851.65,
+      "draw_ms": [
+        10.656,
+        4.253,
+        11.244,
+        3.744
+      ],
+      "setup_draw_ms": [
+        11.509,
+        4.954,
+        11.895,
+        4.418
+      ]
+    },
+    "warm": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 767.52,
+      "draw_ms": [
+        4.335,
+        3.638,
+        4.302,
+        3.931
+      ],
+      "setup_draw_ms": [
+        5.092,
+        4.171,
+        4.831,
+        4.635
+      ]
+    }
+  },
+  {
+    "run": 7,
+    "cold": {
+      "mode": "on",
+      "cache_files": 20,
+      "elapsed_ms": 856.38,
+      "draw_ms": [
+        8.798,
+        9.617,
+        9.155,
+        9.565
+      ],
+      "setup_draw_ms": [
+        9.836,
+        10.621,
+        9.898,
+        10.321
+      ]
+    },
+    "warm": {
+      "mode": "stock",
+      "cache_files": 20,
+      "elapsed_ms": 795.88,
+      "draw_ms": [
+        4.534,
+        4.13,
+        3.688,
+        3.492
+      ],
+      "setup_draw_ms": [
+        5.699,
+        4.828,
+        4.246,
+        4.044
+      ]
+    }
+  }
+]

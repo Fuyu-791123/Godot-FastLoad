@@ -1,6 +1,6 @@
 # Godot FastLoad
 
-[English](README.md) · [补丁设计与分析工具](docs/architecture.md) · [实测数据与限制](docs/results.md)
+[English](README.md) · [补丁设计与分析工具](docs/architecture.md) · [实测数据与限制](docs/results.md) · [可选的 OpenGL 缓存写入](docs/gl-cache.md)
 
 这是针对 **Godot 4.7.2-stable** 的实验性源码补丁，目标是减少首次加载 GDScript 时重复读取和解析脚本的开销。项目附带纯 Python 依赖分析工具、可选的引擎追踪补丁，以及能自行生成测试工程的基准和兼容性测试。
 
@@ -34,6 +34,8 @@ python tools/apply.py ../godot-fast --apply
 | `--variant cache` | 首次读取时复用刚取得的源码或令牌，在满足条件的完整加载中省去一次解析 |
 | `--variant parser` | 复用解析栈空间，减少令牌复制 |
 | `--variant trace` | 对原始引擎单独插入计时点。用另一份干净源码应用，运行前设置 `GDSCRIPT_LOAD_TRACE=1` |
+| `--variant gles3` | 单独应用[可选的 OpenGL 缓存写入补丁](patches/gles3-cache.patch) |
+| `--variant fast-gles3` | 同时应用 `fast` 和 `gles3` |
 
 按 [Godot 源码编译说明](https://docs.godotengine.org/en/stable/engine_details/development/compiling/index.html) 准备工具链。在补丁所处的引擎目录里编译。下面给出 Windows x86-64 示例。保留一份相同编译参数的原版引擎作为对照。
 
@@ -41,6 +43,17 @@ python tools/apply.py ../godot-fast --apply
 scons platform=windows target=editor arch=x86_64 tests=yes d3d12=no accesskit=no angle=no debug_symbols=no lto=none
 scons platform=windows target=template_release arch=x86_64 d3d12=no accesskit=no angle=no debug_symbols=no lto=none disable_path_overrides=yes
 ```
+
+## 可选的 OpenGL 缓存写入
+
+Compatibility 渲染器首次创建着色器缓存文件时，某些系统上可能出现磁盘等待。选用 `gles3` 或 `fast-gles3` 编译后，在测试工程的 `project.godot` 中启用下列设置。默认关闭，原先的 `fast` 组合保持不变。
+
+```ini
+[rendering]
+shader_compiler/shader_cache/async_write_gles3=true
+```
+
+渲染线程仍负责 GL 调用、编译与链接。每帧结束才向低优先级线程提交已生成的缓存数据。排队上限为 16 份、总共 2 MiB，单份不超过 1 MiB。超限时沿用同步写入，同一路径需要等较早的写入完成。正常退出会等队列清空。冷启动、已有缓存和退出都要实测。详见[原版互读、像素检查与开销说明](docs/gl-cache.md)。
 
 ## 运行对照
 
