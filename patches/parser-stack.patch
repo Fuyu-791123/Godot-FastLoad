@@ -1,0 +1,104 @@
+diff --git a/modules/gdscript/gdscript_parser.cpp b/modules/gdscript/gdscript_parser.cpp
+index 9037df6..ac6622f 100644
+--- a/modules/gdscript/gdscript_parser.cpp
++++ b/modules/gdscript/gdscript_parser.cpp
+@@ -568,13 +568,13 @@ Error GDScriptParser::parse_binary(const Vector<uint8_t> &p_binary, const String
+ 	}
+ }
+ 
+-GDScriptTokenizer::Token GDScriptParser::advance() {
++const GDScriptTokenizer::Token &GDScriptParser::advance() {
+ 	lambda_ended = false; // Empty marker since we're past the end in any case.
+ 
+ 	if (current.type == GDScriptTokenizer::Token::TK_EOF) {
+ 		ERR_FAIL_COND_V_MSG(current.type == GDScriptTokenizer::Token::TK_EOF, current, "GDScript parser bug: Trying to advance past the end of stream.");
+ 	}
+-	previous = current;
++	previous = std::move(current);
+ 	current = tokenizer->scan();
+ 	while (current.type == GDScriptTokenizer::Token::ERROR) {
+ 		push_error(current.literal, current);
+@@ -5573,14 +5573,14 @@ bool GDScriptParser::DataType::can_reference(const GDScriptParser::DataType &p_o
+ }
+ 
+ void GDScriptParser::complete_extents(Node *p_node) {
+-	while (!nodes_in_progress.is_empty() && nodes_in_progress.back()->get() != p_node) {
++	while (!nodes_in_progress.is_empty() && nodes_in_progress[nodes_in_progress.size() - 1] != p_node) {
+ 		ERR_PRINT("Parser bug: Mismatch in extents tracking stack.");
+-		nodes_in_progress.pop_back();
++		nodes_in_progress.remove_at(nodes_in_progress.size() - 1);
+ 	}
+ 	if (nodes_in_progress.is_empty()) {
+ 		ERR_PRINT("Parser bug: Extents tracking stack is empty.");
+ 	} else {
+-		nodes_in_progress.pop_back();
++		nodes_in_progress.remove_at(nodes_in_progress.size() - 1);
+ 	}
+ }
+ 
+@@ -5589,7 +5589,7 @@ void GDScriptParser::update_extents(Node *p_node) {
+ 	p_node->end_column = previous.end_column;
+ }
+ 
+-void GDScriptParser::reset_extents(Node *p_node, GDScriptTokenizer::Token p_token) {
++void GDScriptParser::reset_extents(Node *p_node, const GDScriptTokenizer::Token &p_token) {
+ 	p_node->start_line = p_token.start_line;
+ 	p_node->end_line = p_token.end_line;
+ 	p_node->start_column = p_token.start_column;
+diff --git a/modules/gdscript/gdscript_parser.h b/modules/gdscript/gdscript_parser.h
+index f93c77f..2266052 100644
+--- a/modules/gdscript/gdscript_parser.h
++++ b/modules/gdscript/gdscript_parser.h
+@@ -44,6 +44,7 @@
+ #include "core/string/ustring.h"
+ #include "core/templates/hash_map.h"
+ #include "core/templates/list.h"
++#include "core/templates/local_vector.h"
+ #include "core/templates/vector.h"
+ #include "core/variant/variant.h"
+ 
+@@ -1462,10 +1463,11 @@ private:
+ 	};
+ 	static ParseRule *get_rule(GDScriptTokenizer::Token::Type p_token_type);
+ 
+-	List<Node *> nodes_in_progress;
++	// A stack of non-owning pointers. Reuse its storage across expressions.
++	LocalVector<Node *> nodes_in_progress;
+ 	void complete_extents(Node *p_node);
+ 	void update_extents(Node *p_node);
+-	void reset_extents(Node *p_node, GDScriptTokenizer::Token p_token);
++	void reset_extents(Node *p_node, const GDScriptTokenizer::Token &p_token);
+ 	void reset_extents(Node *p_node, Node *p_from);
+ 
+ 	template <typename T>
+@@ -1527,7 +1529,7 @@ private:
+ 	void pop_completion_call();
+ 	void set_last_completion_call_arg(int p_argument);
+ 
+-	GDScriptTokenizer::Token advance();
++	const GDScriptTokenizer::Token &advance();
+ 	bool match(GDScriptTokenizer::Token::Type p_token_type);
+ 	bool check(GDScriptTokenizer::Token::Type p_token_type) const;
+ 	bool consume(GDScriptTokenizer::Token::Type p_token_type, const String &p_error_message);
+diff --git a/modules/gdscript/gdscript_tokenizer_buffer.cpp b/modules/gdscript/gdscript_tokenizer_buffer.cpp
+index 01ea731..67e2695 100644
+--- a/modules/gdscript/gdscript_tokenizer_buffer.cpp
++++ b/modules/gdscript/gdscript_tokenizer_buffer.cpp
+@@ -228,7 +228,7 @@ Error GDScriptTokenizerBuffer::set_code_buffer(const Vector<uint8_t> &p_buffer)
+ 		Token token = _binary_to_token(b);
+ 		b += token_len;
+ 		ERR_FAIL_INDEX_V(token.type, Token::TK_MAX, ERR_INVALID_DATA);
+-		tokens.write[i] = token;
++		tokens.write[i] = std::move(token);
+ 		total_len -= token_len;
+ 	}
+ 
+@@ -488,6 +488,6 @@ GDScriptTokenizer::Token GDScriptTokenizerBuffer::scan() {
+ 
+ 	last_token_was_newline = false;
+ 
+-	Token token = tokens[current++];
+-	return token;
++	// This is a private, forward-only stream. No consumer can revisit a token.
++	return std::move(tokens.write[current++]);
+ }

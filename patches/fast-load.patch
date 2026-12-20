@@ -1,0 +1,217 @@
+diff --git a/modules/gdscript/gdscript.cpp b/modules/gdscript/gdscript.cpp
+index f9f9567..241ce8e 100644
+--- a/modules/gdscript/gdscript.cpp
++++ b/modules/gdscript/gdscript.cpp
+@@ -735,6 +735,10 @@ void GDScript::_restore_old_static_data() {
+ #endif
+ 
+ Error GDScript::reload(bool p_keep_state) {
++	return _reload(p_keep_state, false);
++}
++
++Error GDScript::_reload(bool p_keep_state, bool p_create_class_shells) {
+ 	if (reloading) {
+ 		return OK;
+ 	}
+@@ -826,6 +830,13 @@ Error GDScript::reload(bool p_keep_state) {
+ 		return ERR_PARSE_ERROR;
+ 	}
+ 
++	// A cold direct load can use this private tree for both steps. Publish
++	// the class shells before resolving any dependencies, just as a shallow
++	// load does. Never compile a parser borrowed from another analyzer.
++	if (p_create_class_shells) {
++		GDScriptCompiler::make_scripts(this, parser.get_tree(), true);
++	}
++
+ 	GDScriptAnalyzer analyzer(&parser);
+ 	err = analyzer.analyze();
+ 
+diff --git a/modules/gdscript/gdscript.h b/modules/gdscript/gdscript.h
+index b88596b..d5c7811 100644
+--- a/modules/gdscript/gdscript.h
++++ b/modules/gdscript/gdscript.h
+@@ -82,6 +82,7 @@ class GDScript : public Script {
+ 	friend class GDScriptInstance;
+ 	friend class GDScriptFunction;
+ 	friend class GDScriptAnalyzer;
++	friend class GDScriptCache;
+ 	friend class GDScriptCompiler;
+ 	friend class GDScriptDocGen;
+ 	friend class GDScriptLambdaCallable;
+@@ -169,6 +170,7 @@ private:
+ 	GDScriptFunction *implicit_ready = nullptr; // `@implicit_ready()` special function.
+ 	GDScriptFunction *static_initializer = nullptr; // `@static_initializer()` special function.
+ 
++	Error _reload(bool p_keep_state, bool p_create_class_shells);
+ 	Error _static_init();
+ 	void _static_default_init(); // Initialize static variables with default values based on their types.
+ 
+diff --git a/modules/gdscript/gdscript_cache.cpp b/modules/gdscript/gdscript_cache.cpp
+index efa4ff3..c9cf5c7 100644
+--- a/modules/gdscript/gdscript_cache.cpp
++++ b/modules/gdscript/gdscript_cache.cpp
+@@ -39,6 +39,10 @@
+ #include "core/io/resource_loader.h"
+ #include "core/templates/vector.h"
+ 
++#ifdef TOOLS_ENABLED
++#include "editor/file_system/editor_paths.h"
++#endif
++
+ GDScriptParserRef::Status GDScriptParserRef::get_status() const {
+ 	return status;
+ }
+@@ -66,6 +70,10 @@ GDScriptAnalyzer *GDScriptParserRef::get_analyzer() {
+ }
+ 
+ Error GDScriptParserRef::raise_status(Status p_new_status) {
++	return _raise_status(p_new_status, nullptr);
++}
++
++Error GDScriptParserRef::_raise_status(Status p_new_status, const GDScript *p_initial_source) {
+ 	ERR_FAIL_COND_V(clearing, ERR_BUG);
+ 	ERR_FAIL_COND_V(parser == nullptr && status != EMPTY, ERR_BUG);
+ 
+@@ -80,13 +88,15 @@ Error GDScriptParserRef::raise_status(Status p_new_status) {
+ 				// It's ok if its the first thing done here.
+ 				get_parser()->clear();
+ 				status = PARSED;
+-				String remapped_path = ResourceLoader::path_remap(path);
+-				if (remapped_path.has_extension("gdc")) {
+-					Vector<uint8_t> tokens = GDScriptCache::get_binary_tokens(remapped_path);
++				// Only the caller which just read this file supplies a source.
++				// Keep no reference to it: parser-only requests still read from disk.
++				const String remapped_path = p_initial_source ? String() : ResourceLoader::path_remap(path);
++				if (p_initial_source ? !p_initial_source->get_binary_tokens_source().is_empty() : remapped_path.has_extension("gdc")) {
++					Vector<uint8_t> tokens = p_initial_source ? p_initial_source->get_binary_tokens_source() : GDScriptCache::get_binary_tokens(remapped_path);
+ 					source_hash = hash_djb2_buffer(tokens.ptr(), tokens.size());
+ 					result = get_parser()->parse_binary(tokens, path);
+ 				} else {
+-					String source = GDScriptCache::get_source_code(remapped_path);
++					String source = p_initial_source ? p_initial_source->get_source_code() : GDScriptCache::get_source_code(remapped_path);
+ 					source_hash = source.hash();
+ 					result = get_parser()->parse(source, path, false);
+ 				}
+@@ -215,6 +225,10 @@ void GDScriptCache::remove_script(const String &p_path) {
+ }
+ 
+ Ref<GDScriptParserRef> GDScriptCache::get_parser(const String &p_path, GDScriptParserRef::Status p_status, Error &r_error, const String &p_owner) {
++	return _get_parser(p_path, p_status, r_error, p_owner, nullptr);
++}
++
++Ref<GDScriptParserRef> GDScriptCache::_get_parser(const String &p_path, GDScriptParserRef::Status p_status, Error &r_error, const String &p_owner, const GDScript *p_initial_source) {
+ 	MutexLock lock(singleton->mutex);
+ 	Ref<GDScriptParserRef> ref;
+ 	if (!p_owner.is_empty() && p_path != p_owner) {
+@@ -228,8 +242,7 @@ Ref<GDScriptParserRef> GDScriptCache::get_parser(const String &p_path, GDScriptP
+ 			return ref;
+ 		}
+ 	} else {
+-		String remapped_path = ResourceLoader::path_remap(p_path);
+-		if (!FileAccess::exists(remapped_path)) {
++		if (!p_initial_source && !FileAccess::exists(ResourceLoader::path_remap(p_path))) {
+ 			r_error = ERR_FILE_NOT_FOUND;
+ 			return ref;
+ 		}
+@@ -237,7 +250,7 @@ Ref<GDScriptParserRef> GDScriptCache::get_parser(const String &p_path, GDScriptP
+ 		ref->path = p_path;
+ 		singleton->parser_map[p_path] = ref.ptr();
+ 	}
+-	r_error = ref->raise_status(p_status);
++	r_error = ref->_raise_status(p_status, p_initial_source);
+ 
+ 	return ref;
+ }
+@@ -301,6 +314,10 @@ Vector<uint8_t> GDScriptCache::get_binary_tokens(const String &p_path) {
+ }
+ 
+ Ref<GDScript> GDScriptCache::get_shallow_script(const String &p_path, Error &r_error, const String &p_owner) {
++	return _get_shallow_script(p_path, r_error, p_owner, nullptr);
++}
++
++Ref<GDScript> GDScriptCache::_get_shallow_script(const String &p_path, Error &r_error, const String &p_owner, bool *r_create_class_shells) {
+ 	MutexLock lock(singleton->mutex);
+ 
+ 	if (!p_owner.is_empty() && p_path != p_owner) {
+@@ -333,9 +350,24 @@ Ref<GDScript> GDScriptCache::get_shallow_script(const String &p_path, Error &r_e
+ 		return Ref<GDScript>(); // Returns null and does not cache when the script fails to load.
+ 	}
+ 
+-	Ref<GDScriptParserRef> parser_ref = get_parser(p_path, GDScriptParserRef::PARSED, r_error);
+-	if (r_error == OK) {
+-		GDScriptCompiler::make_scripts(script.ptr(), parser_ref->get_parser()->get_tree(), true);
++	// Embedded scripts, templates and text remaps can have different source
++	// and resource paths. Restrict the shortcut to ordinary script files.
++	bool file_source = p_path.begins_with("res://") && !p_path.contains("::") && p_path.has_extension("gd") &&
++			(p_path == remapped_path || remapped_path.has_extension("gdc"));
++#ifdef TOOLS_ENABLED
++	if (EditorPaths::get_singleton() && p_path.get_base_dir().begins_with(EditorPaths::get_singleton()->get_project_script_templates_dir())) {
++		file_source = false;
++	}
++#endif
++	if (r_create_class_shells && file_source && !singleton->parser_map.has(p_path)) {
++		// Only a new direct full load reaches this branch. Existing shallow
++		// entries and parser users (including cycles) keep their own tree.
++		*r_create_class_shells = true;
++	} else {
++		Ref<GDScriptParserRef> parser_ref = _get_parser(p_path, GDScriptParserRef::PARSED, r_error, String(), file_source ? script.ptr() : nullptr);
++		if (r_error == OK) {
++			GDScriptCompiler::make_scripts(script.ptr(), parser_ref->get_parser()->get_tree(), true);
++		}
+ 	}
+ 
+ 	singleton->shallow_gdscript_cache[p_path] = script;
+@@ -359,17 +391,17 @@ Ref<GDScript> GDScriptCache::get_full_script(const String &p_path, Error &r_erro
+ 		}
+ 	}
+ 
++	bool create_class_shells = false;
+ 	if (script.is_null()) {
+-		script = get_shallow_script(p_path, r_error);
++		script = _get_shallow_script(p_path, r_error, String(), p_update_from_disk ? nullptr : &create_class_shells);
+ 		// Only exit early if script failed to load, otherwise let reload report errors.
+ 		if (script.is_null()) {
+ 			return script;
+ 		}
+ 	}
+ 
+-	const String remapped_path = ResourceLoader::path_remap(p_path);
+-
+ 	if (p_update_from_disk) {
++		const String remapped_path = ResourceLoader::path_remap(p_path);
+ 		if (remapped_path.has_extension("gdc")) {
+ 			Vector<uint8_t> buffer = get_binary_tokens(remapped_path);
+ 			if (buffer.is_empty()) {
+@@ -389,7 +421,7 @@ Ref<GDScript> GDScriptCache::get_full_script(const String &p_path, Error &r_erro
+ 	// which, as a last resort deadlock prevention strategy, is a good tradeoff.
+ 	{
+ 		uint32_t allowance_id = WorkerThreadPool::thread_enter_unlock_allowance_zone(singleton->mutex);
+-		r_error = script->reload(true);
++		r_error = script->_reload(true, create_class_shells);
+ 		WorkerThreadPool::thread_exit_unlock_allowance_zone(allowance_id);
+ 	}
+ 
+diff --git a/modules/gdscript/gdscript_cache.h b/modules/gdscript/gdscript_cache.h
+index 7a96442..0f4ee85 100644
+--- a/modules/gdscript/gdscript_cache.h
++++ b/modules/gdscript/gdscript_cache.h
+@@ -62,6 +62,8 @@ private:
+ 	bool clearing = false;
+ 	bool abandoned = false;
+ 
++	Error _raise_status(Status p_new_status, const GDScript *p_initial_source);
++
+ 	friend class GDScriptCache;
+ 	friend class GDScript;
+ 
+@@ -105,6 +107,9 @@ public:
+ 	static const int BINARY_MUTEX_TAG = 2;
+ 
+ private:
++	static Ref<GDScript> _get_shallow_script(const String &p_path, Error &r_error, const String &p_owner, bool *r_create_class_shells);
++	static Ref<GDScriptParserRef> _get_parser(const String &p_path, GDScriptParserRef::Status p_status, Error &r_error, const String &p_owner, const GDScript *p_initial_source);
++
+ 	static SafeBinaryMutex<BINARY_MUTEX_TAG> mutex;
+ 	friend SafeBinaryMutex<BINARY_MUTEX_TAG> &_get_gdscript_cache_mutex();
+ 

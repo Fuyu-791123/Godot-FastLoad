@@ -1,0 +1,416 @@
+diff --git a/modules/gdscript/gdscript.cpp b/modules/gdscript/gdscript.cpp
+index f9f9567..2342d23 100644
+--- a/modules/gdscript/gdscript.cpp
++++ b/modules/gdscript/gdscript.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "gdscript.h"
++#include "gdscript_load_trace.h"
+ 
+ #include "gdscript_analyzer.h"
+ #include "gdscript_cache.h"
+@@ -665,6 +666,7 @@ String GDScript::_get_debug_path() const {
+ }
+ 
+ Error GDScript::_static_init() {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::STATIC_INIT);
+ 	if (likely(valid) && static_initializer) {
+ 		Callable::CallError call_err;
+ 		static_initializer->call(nullptr, nullptr, 0, call_err);
+@@ -735,6 +737,7 @@ void GDScript::_restore_old_static_data() {
+ #endif
+ 
+ Error GDScript::reload(bool p_keep_state) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::RELOAD, &path);
+ 	if (reloading) {
+ 		return OK;
+ 	}
+@@ -866,7 +869,9 @@ Error GDScript::reload(bool p_keep_state) {
+ #ifdef TOOLS_ENABLED
+ 	// Done after compilation because it needs the GDScript object's inner class GDScript objects,
+ 	// which are made by calling make_scripts() within compiler.compile() above.
++	GDScriptLoadTrace trace_docs(GDScriptLoadTrace::DOCS);
+ 	GDScriptDocGen::generate_docs(this, parser.get_tree());
++	trace_docs.end();
+ #endif
+ 
+ #ifdef DEBUG_ENABLED
+@@ -893,7 +898,9 @@ Error GDScript::reload(bool p_keep_state) {
+ 
+ 	if (p_keep_state) {
+ 		// Update the properties in the inspector.
++		GDScriptLoadTrace trace_exports(GDScriptLoadTrace::EXPORTS);
+ 		update_exports();
++		trace_exports.end();
+ 	}
+ #endif
+ 
+@@ -1122,6 +1129,7 @@ String GDScript::get_script_path() const {
+ }
+ 
+ Error GDScript::load_source_code(const String &p_path) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::READ_TEXT);
+ 	if (p_path.is_empty() || p_path.begins_with("gdscript://") || ResourceLoader::get_resource_type(p_path.get_slice("::", 0)) == "PackedScene") {
+ 		return OK;
+ 	}
+diff --git a/modules/gdscript/gdscript_analyzer.cpp b/modules/gdscript/gdscript_analyzer.cpp
+index 1973bfe..205a96f 100644
+--- a/modules/gdscript/gdscript_analyzer.cpp
++++ b/modules/gdscript/gdscript_analyzer.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "gdscript_analyzer.h"
++#include "gdscript_load_trace.h"
+ 
+ #include "gdscript.h"
+ #include "gdscript_utility_callable.h"
+@@ -4721,6 +4722,7 @@ void GDScriptAnalyzer::reduce_literal(GDScriptParser::LiteralNode *p_literal) {
+ }
+ 
+ void GDScriptAnalyzer::reduce_preload(GDScriptParser::PreloadNode *p_preload) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::PRELOAD);
+ 	if (!p_preload->path) {
+ 		return;
+ 	}
+@@ -6621,15 +6623,18 @@ bool GDScriptAnalyzer::class_exists(const StringName &p_class) {
+ }
+ 
+ Error GDScriptAnalyzer::resolve_inheritance() {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::BASE);
+ 	return resolve_class_inheritance(parser->head, true);
+ }
+ 
+ Error GDScriptAnalyzer::resolve_interface() {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::INTERFACE_STAGE);
+ 	resolve_class_interface(parser->head, true);
+ 	return parser->errors.is_empty() ? OK : ERR_PARSE_ERROR;
+ }
+ 
+ Error GDScriptAnalyzer::resolve_body() {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::BODY);
+ 	resolve_class_body(parser->head, true);
+ 
+ #ifdef DEBUG_ENABLED
+@@ -6652,6 +6657,7 @@ Error GDScriptAnalyzer::resolve_dependencies() {
+ }
+ 
+ Error GDScriptAnalyzer::analyze() {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::ANALYZE);
+ 	parser->errors.clear();
+ 
+ 	Error err = resolve_inheritance();
+diff --git a/modules/gdscript/gdscript_cache.cpp b/modules/gdscript/gdscript_cache.cpp
+index efa4ff3..41fcf20 100644
+--- a/modules/gdscript/gdscript_cache.cpp
++++ b/modules/gdscript/gdscript_cache.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "gdscript_cache.h"
++#include "gdscript_load_trace.h"
+ 
+ #include "gdscript.h"
+ #include "gdscript_analyzer.h"
+@@ -66,6 +67,7 @@ GDScriptAnalyzer *GDScriptParserRef::get_analyzer() {
+ }
+ 
+ Error GDScriptParserRef::raise_status(Status p_new_status) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::STAGE);
+ 	ERR_FAIL_COND_V(clearing, ERR_BUG);
+ 	ERR_FAIL_COND_V(parser == nullptr && status != EMPTY, ERR_BUG);
+ 
+@@ -76,6 +78,7 @@ Error GDScriptParserRef::raise_status(Status p_new_status) {
+ 	while (result == OK && p_new_status > status) {
+ 		switch (status) {
+ 			case EMPTY: {
++				GDScriptLoadTrace::hit(GDScriptLoadTrace::DISK_PARSE);
+ 				// Calling parse will clear the parser, which can destruct another GDScriptParserRef which can clear the last reference to the script with this path, calling remove_script, which clears this GDScriptParserRef.
+ 				// It's ok if its the first thing done here.
+ 				get_parser()->clear();
+@@ -113,6 +116,7 @@ Error GDScriptParserRef::raise_status(Status p_new_status) {
+ }
+ 
+ void GDScriptParserRef::clear() {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::CLEAN_PARSER);
+ 	if (clearing) {
+ 		return;
+ 	}
+@@ -215,13 +219,17 @@ void GDScriptCache::remove_script(const String &p_path) {
+ }
+ 
+ Ref<GDScriptParserRef> GDScriptCache::get_parser(const String &p_path, GDScriptParserRef::Status p_status, Error &r_error, const String &p_owner) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::GET_PARSER);
++	GDScriptLoadTrace trace_lock(GDScriptLoadTrace::LOCK);
+ 	MutexLock lock(singleton->mutex);
++	trace_lock.end();
+ 	Ref<GDScriptParserRef> ref;
+ 	if (!p_owner.is_empty() && p_path != p_owner) {
+ 		singleton->dependencies[p_owner].insert(p_path);
+ 		singleton->parser_inverse_dependencies[p_path].insert(p_owner);
+ 	}
+ 	if (singleton->parser_map.has(p_path)) {
++		GDScriptLoadTrace::hit(GDScriptLoadTrace::PARSER_HIT);
+ 		ref = Ref<GDScriptParserRef>(singleton->parser_map[p_path]);
+ 		if (ref.is_null()) {
+ 			r_error = ERR_INVALID_DATA;
+@@ -268,6 +276,7 @@ void GDScriptCache::remove_parser(const String &p_path) {
+ }
+ 
+ String GDScriptCache::get_source_code(const String &p_path) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::READ_TEXT);
+ 	Vector<uint8_t> source_file;
+ 	Error err;
+ 	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ, &err);
+@@ -287,6 +296,7 @@ String GDScriptCache::get_source_code(const String &p_path) {
+ }
+ 
+ Vector<uint8_t> GDScriptCache::get_binary_tokens(const String &p_path) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::READ_TOKENS);
+ 	Vector<uint8_t> buffer;
+ 	Error err = OK;
+ 	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ, &err);
+@@ -301,15 +311,20 @@ Vector<uint8_t> GDScriptCache::get_binary_tokens(const String &p_path) {
+ }
+ 
+ Ref<GDScript> GDScriptCache::get_shallow_script(const String &p_path, Error &r_error, const String &p_owner) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::SHALLOW);
++	GDScriptLoadTrace trace_lock(GDScriptLoadTrace::LOCK);
+ 	MutexLock lock(singleton->mutex);
++	trace_lock.end();
+ 
+ 	if (!p_owner.is_empty() && p_path != p_owner) {
+ 		singleton->dependencies[p_owner].insert(p_path);
+ 	}
+ 	if (singleton->full_gdscript_cache.has(p_path)) {
++		GDScriptLoadTrace::hit(GDScriptLoadTrace::FULL_HIT);
+ 		return singleton->full_gdscript_cache[p_path];
+ 	}
+ 	if (singleton->shallow_gdscript_cache.has(p_path)) {
++		GDScriptLoadTrace::hit(GDScriptLoadTrace::SHALLOW_HIT);
+ 		return singleton->shallow_gdscript_cache[p_path];
+ 	}
+ 
+@@ -344,7 +359,10 @@ Ref<GDScript> GDScriptCache::get_shallow_script(const String &p_path, Error &r_e
+ }
+ 
+ Ref<GDScript> GDScriptCache::get_full_script(const String &p_path, Error &r_error, const String &p_owner, bool p_update_from_disk) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::FULL, &p_path);
++	GDScriptLoadTrace trace_lock(GDScriptLoadTrace::LOCK);
+ 	MutexLock lock(singleton->mutex);
++	trace_lock.end();
+ 
+ 	if (!p_owner.is_empty() && p_path != p_owner) {
+ 		singleton->dependencies[p_owner].insert(p_path);
+@@ -355,6 +373,7 @@ Ref<GDScript> GDScriptCache::get_full_script(const String &p_path, Error &r_erro
+ 	if (singleton->full_gdscript_cache.has(p_path)) {
+ 		script = singleton->full_gdscript_cache[p_path];
+ 		if (!p_update_from_disk) {
++			GDScriptLoadTrace::hit(GDScriptLoadTrace::FULL_HIT);
+ 			return script;
+ 		}
+ 	}
+@@ -421,7 +440,10 @@ Ref<GDScript> GDScriptCache::get_cached_script(const String &p_path) {
+ }
+ 
+ Error GDScriptCache::finish_compiling(const String &p_owner) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::FINISH);
++	GDScriptLoadTrace trace_lock(GDScriptLoadTrace::LOCK);
+ 	MutexLock lock(singleton->mutex);
++	trace_lock.end();
+ 
+ 	// Mark this as compiled.
+ 	Ref<GDScript> script = get_cached_script(p_owner);
+diff --git a/modules/gdscript/gdscript_compiler.cpp b/modules/gdscript/gdscript_compiler.cpp
+index 563d1ac..1345419 100644
+--- a/modules/gdscript/gdscript_compiler.cpp
++++ b/modules/gdscript/gdscript_compiler.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "gdscript_compiler.h"
++#include "gdscript_load_trace.h"
+ 
+ #include "gdscript.h"
+ #include "gdscript_analyzer.h"
+@@ -3280,6 +3281,7 @@ void GDScriptCompiler::_get_function_ptr_replacements(HashMap<GDScriptFunction *
+ }
+ 
+ Error GDScriptCompiler::compile(const GDScriptParser *p_parser, GDScript *p_script, bool p_keep_state) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::COMPILE);
+ 	err_line = -1;
+ 	err_column = -1;
+ 	error = "";
+diff --git a/modules/gdscript/gdscript_load_trace.h b/modules/gdscript/gdscript_load_trace.h
+new file mode 100644
+index 0000000..5528062
+--- /dev/null
++++ b/modules/gdscript/gdscript_load_trace.h
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: MIT
++// Optional instrumentation for research builds. Keep out of shipping templates.
++#pragma once
++
++#include "core/os/os.h"
++#include "core/string/print_string.h"
++
++struct GDScriptLoadTrace {
++	enum Section {
++		RESOURCE, FULL, SHALLOW, GET_PARSER, LOCK, READ_TEXT, READ_TOKENS,
++		STAGE, TEXT, BINARY, UNPACK, RELOAD, ANALYZE, BASE, INTERFACE_STAGE, BODY,
++		PRELOAD, COMPILE, FINISH, CLEAN_PARSER, STATIC_INIT, DOCS, EXPORTS,
++		FULL_HIT, SHALLOW_HIT, PARSER_HIT, DISK_PARSE, COUNT
++	};
++
++	struct Totals {
++		uint64_t self[COUNT] = {};
++		uint64_t inclusive[COUNT] = {};
++		uint64_t calls[COUNT] = {};
++	};
++	struct State {
++		Totals totals;
++		GDScriptLoadTrace *top = nullptr;
++	};
++	static State &state() {
++		static thread_local State data;
++		return data;
++	}
++	static bool enabled() {
++		static const bool on = OS::get_singleton()->get_environment("GDSCRIPT_LOAD_TRACE") == "1";
++		return on;
++	}
++
++	GDScriptLoadTrace *parent = nullptr;
++	Section section;
++	const String *root = nullptr;
++	uint64_t start = 0;
++	uint64_t children = 0;
++	bool active = false;
++
++	static void hit(Section p_section) {
++		if (state().top) {
++			state().totals.calls[p_section]++;
++		}
++	}
++
++	explicit GDScriptLoadTrace(Section p_section, const String *p_path = nullptr) :
++			section(p_section) {
++		State &s = state();
++		parent = s.top;
++		if (parent == nullptr) {
++			if (p_path == nullptr || !enabled()) {
++				return;
++			}
++			s.totals = {};
++			root = p_path;
++		}
++		active = true;
++		s.top = this;
++		start = OS::get_singleton()->get_ticks_usec();
++	}
++
++	void end() {
++		if (!active) {
++			return;
++		}
++		uint64_t elapsed = OS::get_singleton()->get_ticks_usec() - start;
++		State &s = state();
++		s.top = parent;
++		active = false;
++		s.totals.calls[section]++;
++		s.totals.inclusive[section] += elapsed;
++		s.totals.self[section] += elapsed - children;
++		if (parent != nullptr) {
++			parent->children += elapsed;
++			return;
++		}
++		static const char *names[] = {
++			"resource", "full", "shallow", "parser_lookup", "lock", "read_text", "read_tokens",
++			"parser_stage", "parse_text", "parse_binary", "unpack", "reload", "analyze", "inheritance",
++			"interface", "body", "preload", "compile", "finish", "parser_cleanup", "static_init",
++			"docs", "exports", "full_hit", "shallow_hit", "parser_hit", "disk_parse"
++		};
++		static_assert(sizeof(names) / sizeof(*names) == COUNT);
++		String report = "GDSCRIPT_LOAD\t" + String::num_uint64(elapsed) + "\t" + root->c_escape();
++		for (int i = 0; i < COUNT; i++) {
++			if (s.totals.calls[i]) {
++				report += String("\t") + names[i] + "=" + String::num_uint64(s.totals.calls[i]) + "," +
++						String::num_uint64(s.totals.self[i]) + "," + String::num_uint64(s.totals.inclusive[i]);
++			}
++		}
++		print_line(report);
++	}
++
++	~GDScriptLoadTrace() {
++		end();
++	}
++};
+diff --git a/modules/gdscript/gdscript_parser.cpp b/modules/gdscript/gdscript_parser.cpp
+index 9037df6..13cd615 100644
+--- a/modules/gdscript/gdscript_parser.cpp
++++ b/modules/gdscript/gdscript_parser.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "gdscript_parser.h"
++#include "gdscript_load_trace.h"
+ 
+ #include "gdscript.h"
+ #include "gdscript_tokenizer_buffer.h"
+@@ -436,6 +437,7 @@ void GDScriptParser::set_last_completion_call_arg(int p_argument) {
+ }
+ 
+ Error GDScriptParser::parse(const String &p_source_code, const String &p_script_path, bool p_for_completion, bool p_parse_body) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::TEXT);
+ 	clear();
+ 
+ 	String source = p_source_code;
+@@ -528,6 +530,7 @@ Error GDScriptParser::parse(const String &p_source_code, const String &p_script_
+ }
+ 
+ Error GDScriptParser::parse_binary(const Vector<uint8_t> &p_binary, const String &p_script_path) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::BINARY);
+ 	GDScriptTokenizerBuffer *buffer_tokenizer = memnew(GDScriptTokenizerBuffer);
+ 	Error err = buffer_tokenizer->set_code_buffer(p_binary);
+ 
+diff --git a/modules/gdscript/gdscript_resource_format.cpp b/modules/gdscript/gdscript_resource_format.cpp
+index 2d6582f..d2ce4bd 100644
+--- a/modules/gdscript/gdscript_resource_format.cpp
++++ b/modules/gdscript/gdscript_resource_format.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "gdscript_resource_format.h"
++#include "gdscript_load_trace.h"
+ 
+ #include "gdscript_cache.h"
+ #include "gdscript_parser.h"
+@@ -37,6 +38,7 @@
+ #include "core/object/class_db.h"
+ 
+ Ref<Resource> ResourceFormatLoaderGDScript::load(const String &p_path, const String &p_original_path, Error *r_error, bool p_use_sub_threads, float *r_progress, CacheMode p_cache_mode) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::RESOURCE, &p_original_path);
+ 	Error err;
+ 	bool ignoring = p_cache_mode == CACHE_MODE_IGNORE || p_cache_mode == CACHE_MODE_IGNORE_DEEP;
+ 	Ref<GDScript> scr = GDScriptCache::get_full_script(p_original_path, err, "", ignoring);
+diff --git a/modules/gdscript/gdscript_tokenizer_buffer.cpp b/modules/gdscript/gdscript_tokenizer_buffer.cpp
+index 01ea731..0f216ec 100644
+--- a/modules/gdscript/gdscript_tokenizer_buffer.cpp
++++ b/modules/gdscript/gdscript_tokenizer_buffer.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "gdscript_tokenizer_buffer.h"
++#include "gdscript_load_trace.h"
+ 
+ #include "core/io/compression.h"
+ #include "core/io/marshalls.h"
+@@ -137,6 +138,7 @@ GDScriptTokenizer::Token GDScriptTokenizerBuffer::_binary_to_token(const uint8_t
+ }
+ 
+ Error GDScriptTokenizerBuffer::set_code_buffer(const Vector<uint8_t> &p_buffer) {
++	GDScriptLoadTrace trace_scope(GDScriptLoadTrace::UNPACK);
+ 	const uint8_t *buf = p_buffer.ptr();
+ 	ERR_FAIL_COND_V(p_buffer.size() < 12 || p_buffer[0] != 'G' || p_buffer[1] != 'D' || p_buffer[2] != 'S' || p_buffer[3] != 'C', ERR_INVALID_DATA);
+ 
